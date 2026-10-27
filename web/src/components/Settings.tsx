@@ -55,6 +55,21 @@ const labels: Record<Section, string> = {
   about: 'About',
 };
 
+
+export function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <div
+      className={`checkbox-container ${checked ? 'is-enabled' : ''} ${disabled ? 'is-disabled' : ''}`}
+      onClick={() => !disabled && onChange(!checked)}
+      role="switch"
+      aria-checked={checked}
+    >
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} disabled={disabled} />
+      <div className="checkbox-slider" />
+    </div>
+  );
+}
+
 function Row({ name, desc, children }: { name: string; desc?: string; children: React.ReactNode }) {
   return (
     <div className="setting-row">
@@ -158,7 +173,7 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
   return (
     <div>
       <h2>GitHub Sync</h2>
-      <Row name="Enable git sync"><input type="checkbox" checked={g.enabled} onChange={(e) => set('enabled', e.target.checked)} /></Row>
+      <Row name="Enable git sync"><Toggle checked={Boolean(g.enabled)} onChange={(v) => set('enabled', v)} /></Row>
       <Row name="Remote URL" desc="https://github.com/owner/repo.git">
         <input className="text-input" style={{ width: 260 }} value={g.remote} onChange={(e) => set('remote', e.target.value)} />
       </Row>
@@ -168,8 +183,8 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
       </Row>
       <Row name="Author name"><input className="text-input" value={g.authorName} onChange={(e) => set('authorName', e.target.value)} /></Row>
       <Row name="Author email"><input className="text-input" value={g.authorEmail} onChange={(e) => set('authorEmail', e.target.value)} /></Row>
-      <Row name="Auto-sync" desc="Periodic pull+commit+push on the interval below"><input type="checkbox" checked={g.autoSync} onChange={(e) => set('autoSync', e.target.checked)} /></Row>
-      <Row name="Auto-commit on save" desc="Commit (+push) ~5s after each edit"><input type="checkbox" checked={g.autoCommitOnSave} onChange={(e) => set('autoCommitOnSave', e.target.checked)} /></Row>
+      <Row name="Auto-sync" desc="Periodic pull+commit+push on the interval below"><Toggle checked={Boolean(g.autoSync)} onChange={(v) => set('autoSync', v)} /></Row>
+      <Row name="Auto-commit on save" desc="Commit (+push) ~5s after each edit"><Toggle checked={Boolean(g.autoCommitOnSave)} onChange={(v) => set('autoCommitOnSave', v)} /></Row>
       <Row name="Interval (sec)"><input className="text-input" type="number" style={{ width: 90 }} value={g.intervalSec} onChange={(e) => set('intervalSec', Number(e.target.value))} /></Row>
       <Row name="Git LFS patterns" desc="Space-separated globs tracked via LFS">
         <input className="text-input" style={{ width: 260 }} value={(g.lfsPatterns || []).join(' ')} onChange={(e) => set('lfsPatterns', e.target.value.split(/\s+/).filter(Boolean))} />
@@ -352,39 +367,105 @@ function Plugins() {
   const [plugins, setPlugins] = useState<any[]>([]);
   const [repo, setRepo] = useState('');
   const [msg, setMsg] = useState('');
+  const [filter, setFilter] = useState('');
+  const [loading, setLoading] = useState(false);
   const load = () => api.listPlugins().then((r) => setPlugins(r.plugins)).catch(() => {});
   useEffect(() => { load(); }, []);
+
   const install = async () => {
-    setMsg('Installing…');
-    try { await api.installPlugin(repo); setMsg('Installed ✓'); setRepo(''); await load(); }
-    catch (e: any) { setMsg(`Error: ${e.message}`); }
+    if (!repo.trim()) return;
+    setLoading(true);
+    setMsg('Installing from GitHub…');
+    try {
+      await api.installPlugin(repo.trim());
+      setMsg('Installed successfully ✓');
+      setRepo('');
+      await load();
+    } catch (e: any) {
+      setMsg(`Error: ${e.message}`);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const q = filter.trim().toLowerCase();
+  const filtered = q
+    ? plugins.filter((p) => p.name?.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q) || p.id?.toLowerCase().includes(q))
+    : plugins;
+
+  const enabledCount = plugins.filter((p) => p.enabled).length;
+
   return (
-    <div>
+    <div className="plugins-settings">
       <h2>Community Plugins</h2>
-      <Row name="Install from GitHub" desc="owner/repo — pulls manifest.json + main.js from latest release">
-        <span style={{ display: 'flex', gap: 8 }}>
-          <input className="text-input" placeholder="blacksmithgu/obsidian-dataview" value={repo} onChange={(e) => setRepo(e.target.value)} />
-          <button className="btn" onClick={install}>Install</button>
-        </span>
-      </Row>
-      {msg && <div style={{ color: 'var(--text-muted)', margin: '6px 0' }}>{msg}</div>}
-      <div style={{ marginTop: 12 }}>
-        {plugins.length === 0 && <div style={{ color: 'var(--text-faint)' }}>No plugins installed in .obsidian/plugins</div>}
-        {plugins.map((p) => (
-          <div className="setting-row" key={p.id}>
-            <div className="info">
-              <div className="name">{p.name} <span style={{ color: 'var(--text-faint)' }}>v{p.version}</span></div>
-              <div className="desc">{p.description}</div>
+
+      <div style={{ marginBottom: 20 }}>
+        <Row name="Install from GitHub" desc="owner/repo — downloads manifest.json and main.js from the latest GitHub release">
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              className="text-input"
+              style={{ width: 260 }}
+              placeholder="e.g. blacksmithgu/obsidian-dataview"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && install()}
+            />
+            <button className="btn" onClick={install} disabled={loading || !repo.trim()}>
+              {loading ? 'Installing…' : 'Install'}
+            </button>
+          </div>
+        </Row>
+        {msg && (
+          <div style={{ fontSize: 13, color: msg.startsWith('Error') ? 'var(--color-red, #fb464c)' : 'var(--color-green, #44cf6e)', margin: '8px 0' }}>
+            {msg}
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 24, marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text-normal)' }}>
+          Installed Plugins <span style={{ fontWeight: 400, color: 'var(--text-muted)', fontSize: 13 }}>({enabledCount} enabled / {plugins.length} total)</span>
+        </div>
+        <input
+          className="text-input"
+          style={{ width: 220 }}
+          placeholder="Filter installed plugins…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+
+      <div className="plugin-list" style={{ marginTop: 8 }}>
+        {filtered.length === 0 && (
+          <div style={{ color: 'var(--text-faint)', padding: '24px 0', textAlign: 'center' }}>
+            {plugins.length === 0 ? 'No plugins installed in .obsidian/plugins' : 'No plugins match your filter.'}
+          </div>
+        )}
+        {filtered.map((p) => (
+          <div className="setting-row plugin-row" key={p.id}>
+            <div className="info" style={{ flex: 1, minWidth: 0 }}>
+              <div className="name">
+                <span>{p.name}</span>
+                {p.version && <span className="plugin-version-tag">v{p.version}</span>}
+                {p.author && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-faint)' }}>by {p.author}</span>}
+              </div>
+              {p.description && <div className="desc">{p.description}</div>}
             </div>
-            <label>
-              <input type="checkbox" checked={p.enabled} onChange={async (e) => { await api.setPluginEnabled(p.id, e.target.checked); load(); }} /> enabled
-            </label>
+            <div className="control" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <Toggle
+                checked={Boolean(p.enabled)}
+                onChange={async (enabled) => {
+                  await api.setPluginEnabled(p.id, enabled);
+                  load();
+                }}
+              />
+            </div>
           </div>
         ))}
       </div>
-      <p style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 14 }}>
-        Note: WebObsidian supports a subset of the Obsidian plugin API. Most metadata/markdown plugins work; plugins relying on Electron/Node internals may not.
+
+      <p style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 24, lineHeight: 1.5 }}>
+        Note: WebObsidian supports the core Obsidian plugin lifecycle and event bus. Markdown post-processors and metadata queries work; plugins requiring native Node.js/Electron APIs may have limited functionality.
       </p>
     </div>
   );

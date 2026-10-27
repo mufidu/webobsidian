@@ -13,7 +13,22 @@ settingsRouter.use(requireAuth);
 settingsRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
-    res.json(redactSettings(await getSettings()));
+    const s = await getSettings();
+    const redacted: any = redactSettings(s);
+    const root = path.resolve(s.vault.path);
+    try {
+      const dailyRaw = await fs.readFile(path.join(root, '.obsidian', 'daily-notes.json'), 'utf8');
+      redacted.daily = JSON.parse(dailyRaw);
+    } catch {}
+    try {
+      const appRaw = await fs.readFile(path.join(root, '.obsidian', 'app.json'), 'utf8');
+      redacted.app = JSON.parse(appRaw);
+    } catch {}
+    try {
+      const apperRaw = await fs.readFile(path.join(root, '.obsidian', 'appearance.json'), 'utf8');
+      redacted.appearance = JSON.parse(apperRaw);
+    } catch {}
+    res.json(redacted);
   }),
 );
 

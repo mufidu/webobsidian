@@ -33,17 +33,30 @@ pluginsRouter.get(
   '/:id/:asset',
   asyncHandler(async (req, res) => {
     const asset = req.params.asset;
-    if (!['main.js', 'styles.css', 'manifest.json'].includes(asset)) {
+    if (!['main.js', 'styles.css', 'manifest.json', 'data.json'].includes(asset)) {
       res.status(400).json({ error: 'invalid asset' });
       return;
     }
-    const body = await plugins.getPluginAsset(req.params.id, asset as any);
-    const type =
-      asset === 'main.js'
-        ? 'application/javascript'
-        : asset === 'styles.css'
-          ? 'text/css'
-          : 'application/json';
-    res.setHeader('Content-Type', type).send(body);
+    try {
+      const body = await plugins.getPluginAsset(req.params.id, asset as any);
+      const type =
+        asset === 'main.js'
+          ? 'application/javascript'
+          : asset === 'styles.css'
+            ? 'text/css'
+            : 'application/json';
+      res.setHeader('Content-Type', type).send(body);
+    } catch {
+      if (asset === 'data.json') res.json({});
+      else res.status(404).json({ error: 'not found' });
+    }
+  }),
+);
+
+pluginsRouter.post(
+  '/:id/data',
+  asyncHandler(async (req, res) => {
+    await plugins.savePluginData(req.params.id, req.body);
+    res.json({ ok: true });
   }),
 );

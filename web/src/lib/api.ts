@@ -167,8 +167,10 @@ export const api = {
     }),
   backlinks: (path: string) =>
     req<{ backlinks: string[] }>(`/api/backlinks?path=${encodeURIComponent(path)}`),
-  resolve: (target: string) =>
-    req<{ path: string | null }>(`/api/resolve?target=${encodeURIComponent(target)}`),
+  resolve: (target: string, source?: string) =>
+    req<{ path: string | null }>(
+      `/api/resolve?target=${encodeURIComponent(target)}${source ? `&source=${encodeURIComponent(source)}` : ''}`,
+    ),
   graph: () =>
     req<{
       nodes: { id: string; label: string; kind: 'note' | 'attachment' | 'unresolved'; tags: string[] }[];

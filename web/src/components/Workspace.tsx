@@ -52,7 +52,7 @@ function EditorPane() {
   // Reading mode = the same Live Preview editor in read-only (identical render).
   void isMd;
   void viewMode;
-  return <Editor />;
+  return <Editor key={activePath ?? 'empty'} />;
 }
 
 export default function Workspace() {

@@ -46,9 +46,24 @@ function assertSafeId(id: string): string {
   return id;
 }
 
+async function getEnabledPlugins(): Promise<Set<string>> {
+  const root = await getVaultRoot();
+  const set = new Set<string>();
+  try {
+    const raw = await fs.readFile(path.join(root, '.obsidian', 'community-plugins.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) parsed.forEach((id) => set.add(String(id)));
+  } catch {}
+  try {
+    const s = await getSettings();
+    if (Array.isArray(s.plugins?.enabled)) s.plugins.enabled.forEach((id: string) => set.add(id));
+  } catch {}
+  return set;
+}
+
 export async function listInstalled(): Promise<InstalledPlugin[]> {
   const dir = await pluginsDir();
-  const s = await getSettings();
+  const enabledSet = await getEnabledPlugins();
   let entries: string[] = [];
   try {
     entries = (await fs.readdir(dir, { withFileTypes: true }))
@@ -66,7 +81,7 @@ export async function listInstalled(): Promise<InstalledPlugin[]> {
       out.push({
         ...manifest,
         id: manifest.id || id,
-        enabled: s.plugins.enabled.includes(manifest.id || id),
+        enabled: enabledSet.has(manifest.id || id),
         hasStyles,
         dir: `.obsidian/plugins/${id}`,
       });
@@ -79,15 +94,34 @@ export async function listInstalled(): Promise<InstalledPlugin[]> {
 
 export async function getPluginAsset(
   id: string,
-  asset: 'main.js' | 'styles.css' | 'manifest.json',
+  asset: 'main.js' | 'styles.css' | 'manifest.json' | 'data.json',
 ): Promise<string> {
   assertSafeId(id);
   const dir = await pluginsDir();
   return fs.readFile(path.join(dir, id, asset), 'utf8');
 }
 
+export async function savePluginData(id: string, data: unknown): Promise<void> {
+  assertSafeId(id);
+  const dir = await pluginsDir();
+  await fs.writeFile(path.join(dir, id, 'data.json'), JSON.stringify(data, null, 2), 'utf8');
+}
+
 export async function setEnabled(id: string, enabled: boolean): Promise<void> {
   assertSafeId(id);
+  const root = await getVaultRoot();
+  const cpPath = path.join(root, '.obsidian', 'community-plugins.json');
+  try {
+    let arr: string[] = [];
+    try {
+      arr = JSON.parse(await fs.readFile(cpPath, 'utf8'));
+    } catch {}
+    const set = new Set(Array.isArray(arr) ? arr : []);
+    if (enabled) set.add(id);
+    else set.delete(id);
+    await fs.writeFile(cpPath, JSON.stringify([...set], null, 2), 'utf8');
+  } catch {}
+
   await updateSettings((d) => {
     const set = new Set(d.plugins.enabled);
     if (enabled) set.add(id);

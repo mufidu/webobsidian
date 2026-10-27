@@ -65,7 +65,7 @@ export default function App() {
       .catch(() => {});
     api
       .getSettings()
-      .then((s) => setTheme(s?.ui?.theme === 'obsidian-dark' ? 'theme-dark' : 'theme-light'))
+      .then((s) => setTheme(s?.ui?.theme === 'obsidian-dark' || s?.appearance?.theme === 'obsidian' ? 'theme-dark' : 'theme-light'))
       .catch(() => {});
     useStore.getState().loadShares(); // badge shared notes in the file tree
     loadPlugins().catch(() => {});

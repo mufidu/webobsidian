@@ -78,9 +78,29 @@ abstract class Plugin extends Component {
   addRibbonIcon(_icon: string, _title: string, _cb: Function) { return document.createElement('div'); }
   addStatusBarItem() { return document.createElement('div'); }
   addSettingTab(_tab: unknown) {}
-  async loadData() { return {}; }
-  async saveData(_data: unknown) {}
-  registerMarkdownPostProcessor(_fn: unknown) {}
+  async loadData() {
+    try {
+      const id = (this.manifest as any)?.id;
+      if (id) {
+        const res = await fetch(`/api/plugins/${id}/data.json`, { credentials: 'include' });
+        if (res.ok) return await res.json();
+      }
+    } catch {}
+    return {};
+  }
+  async saveData(data: unknown) {
+    try {
+      const id = (this.manifest as any)?.id;
+      if (id) {
+        await fetch(`/api/plugins/${id}/data`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(data),
+        });
+      }
+    } catch {}
+  }
   registerView(_t: string, _f: unknown) {}
   abstract onload(): void | Promise<void>;
   onunload() {}

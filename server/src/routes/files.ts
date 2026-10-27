@@ -40,6 +40,7 @@ filesRouter.get(
   '/content',
   asyncHandler(async (req, res) => {
     let rel = String(req.query.path ?? '');
+    try { rel = decodeURIComponent(rel); } catch {}
     if (!rel) {
       res.status(400).json({ error: 'path required' });
       return;

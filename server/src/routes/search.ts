@@ -88,8 +88,13 @@ searchRouter.get(
     // Fall back to the vault-wide file index for those — but only when an explicit
     // non-markdown extension is present, so a bare `[[Foo]]` still resolves to a
     // note (or stays unresolved so the client can offer to create one).
-    let resolved = resolveLink(target);
-    if (!resolved && /\.[^./]+$/.test(target) && !/\.(md|markdown)$/i.test(target)) {
+    const source = req.query.source ? String(req.query.source) : undefined;
+    let cleanTarget = target.split('#')[0].split('|')[0].trim();
+    try {
+      cleanTarget = decodeURIComponent(cleanTarget);
+    } catch {}
+    let resolved = resolveLink(target, source) ?? resolveLink(cleanTarget, source);
+    if (!resolved && /\.[^./]+$/.test(cleanTarget) && !/\.(md|markdown)$/i.test(cleanTarget)) {
       resolved = resolveFile(target);
     }
     res.json({ target, path: resolved ?? null });

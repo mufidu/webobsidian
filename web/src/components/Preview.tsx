@@ -195,12 +195,27 @@ export default function Preview({ source }: { source?: string }) {
       openLightbox(imgEl.currentSrc || imgEl.src, imgEl.alt);
       return;
     }
-    const target = (e.target as HTMLElement).closest('[data-wikilink]') as HTMLElement | null;
+    const target = (e.target as HTMLElement).closest('[data-wikilink], a') as HTMLElement | null;
     if (target) {
-      e.preventDefault();
-      const link = target.getAttribute('data-wikilink');
-      if (link) openWikilink(link);
-      return;
+      const wikilink = target.getAttribute('data-wikilink');
+      const href = target.getAttribute('href');
+      if (wikilink) {
+        e.preventDefault();
+        openWikilink(wikilink);
+        return;
+      }
+      if (href) {
+        if (/^https?:\/\//i.test(href)) {
+          e.preventDefault();
+          window.open(href, '_blank', 'noopener');
+          return;
+        }
+        if (href !== '#' && !href.startsWith('javascript:')) {
+          e.preventDefault();
+          openWikilink(href);
+          return;
+        }
+      }
     }
     // Foldable callout: clicking the title toggles its content.
     const title = (e.target as HTMLElement).closest('.callout[data-callout-fold="-"] > .callout-title, .callout[data-callout-fold="+"] > .callout-title');

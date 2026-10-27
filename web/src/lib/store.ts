@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api, type TreeNode, type ShareRecord } from './api';
 import { findNode } from './tree';
+import { renderDailyNoteContent } from './templater';
 
 /** Per-tab id so we can ignore the echo of our own server-pushed state change. */
 export const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -631,7 +632,8 @@ export const useStore = create<AppState>()(
         } catch {
           /* none */
         }
-        await get().createNote(path, `# ${iso}\n\n`);
+        const noteContent = await renderDailyNoteContent(iso, dailyFolder);
+        await get().createNote(path, noteContent);
         get().notify(`Daily note ${iso} ready`);
       },
 

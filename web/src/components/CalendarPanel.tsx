@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type TreeNode } from '../lib/api';
+import { renderDailyNoteContent } from '../lib/templater';
 import Icon from './Icon';
 
 const MONTH_NAMES = [
@@ -145,7 +146,9 @@ export default function CalendarPanel() {
     } catch {}
 
     const newPath = `${dailyFolder}/${iso}.md`;
-    await createNote(newPath, `# ${iso}\n\n`);
+    notify(`Generating daily note for ${iso}...`);
+    const noteContent = await renderDailyNoteContent(iso, dailyFolder);
+    await createNote(newPath, noteContent);
     notify(`Created daily note for ${iso}`);
   };
 

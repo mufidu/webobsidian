@@ -473,15 +473,53 @@ function Plugins() {
 
 function Appearance({ s }: { s: any }) {
   const [theme, setTheme] = useState(s.ui.theme);
+  const tabMode = useStore((st) => st.tabMode);
+  const setTabMode = useStore((st) => st.setTabMode);
+  const visibleRightPanes = useStore((st) => st.visibleRightPanes);
+  const toggleRightPane = useStore((st) => st.toggleRightPane);
+
   const save = async (t: string) => { setTheme(t); await api.putSettings({ ui: { theme: t } }); location.reload(); };
   return (
     <div>
-      <h2>Appearance</h2>
+      <h2>Appearance & Layout</h2>
       <Row name="Theme">
-        <select className="text-input" value={theme} onChange={(e) => save(e.target.value)}>
+        <select className="text-input" style={{ width: 220 }} value={theme} onChange={(e) => save(e.target.value)}>
           <option value="obsidian-dark">Obsidian Dark</option>
           <option value="obsidian-light">Obsidian Light</option>
         </select>
+      </Row>
+
+      <Row name="Tab behavior" desc="When opening a note from explorer, search, or calendar">
+        <select
+          className="text-input"
+          style={{ width: 220 }}
+          value={tabMode}
+          onChange={(e) => setTabMode(e.target.value as any)}
+        >
+          <option value="replace">Replace current tab (Default)</option>
+          <option value="multi">Open in separate tabs</option>
+        </select>
+      </Row>
+
+      <Row name="Right sidebar panes" desc="Select which panes to show in the right sidebar">
+        <span style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          {[
+            { id: 'calendar', label: 'Calendar' },
+            { id: 'backlinks', label: 'Backlinks' },
+            { id: 'outgoing', label: 'Outgoing' },
+            { id: 'tags', label: 'Tags' },
+            { id: 'outline', label: 'Outline' },
+          ].map((p) => (
+            <label key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-normal)' }}>
+              <input
+                type="checkbox"
+                checked={visibleRightPanes.includes(p.id)}
+                onChange={() => toggleRightPane(p.id)}
+              />
+              {p.label}
+            </label>
+          ))}
+        </span>
       </Row>
     </div>
   );

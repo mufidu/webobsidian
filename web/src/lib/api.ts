@@ -133,15 +133,30 @@ export const api = {
     req<{ ok: true }>(`/api/files/trash/item?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
   emptyTrash: () => req<{ ok: true }>('/api/files/trash', { method: 'DELETE' }),
   uploadUrl: () => '/api/files/upload',
-  upload: async (file: File, dir = 'attachments') => {
+  upload: async (file: File, dir = '', filename?: string, activeNote?: string) => {
     const fd = new FormData();
-    fd.append('dir', dir);
-    fd.append('file', file);
+    if (dir) fd.append('dir', dir);
+    if (activeNote) fd.append('activeNote', activeNote);
+    if (filename) {
+      fd.append('file', file, filename);
+    } else {
+      fd.append('file', file);
+    }
     const res = await fetch('/api/files/upload', { method: 'POST', credentials: 'include', body: fd });
     if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).error ?? 'Upload failed', res.status);
-    return res.json() as Promise<{ ok: true; path: string; size: number }>;
+    return res.json() as Promise<{
+      ok: true;
+      path: string;
+      filename: string;
+      size: number;
+      compressed?: { before: number; after: number; savingsPercent: number };
+    }>;
   },
-  rawUrl: (path: string) => `/api/files/content?path=${encodeURIComponent(path)}`,
+  rawUrl: (path: string) => {
+    let clean = path;
+    try { clean = decodeURIComponent(clean); } catch {}
+    return `/api/files/content?path=${encodeURIComponent(clean)}`;
+  },
 
   // search & links
   // limit omitted → server returns every match (panel renders them incrementally)

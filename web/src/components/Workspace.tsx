@@ -1,5 +1,11 @@
 import { useStore, GRAPH_PATH, type ContextMenuItem } from '../lib/store';
 import { api } from '../lib/api';
+import {
+  getAppSettings,
+  generatePastedImageName,
+  resolveAttachmentDir,
+  formatEmbedLink,
+} from '../lib/attachments';
 import Editor from './Editor';
 import Preview from './Preview';
 import GraphView from './GraphView';
@@ -261,15 +267,34 @@ export default function Workspace() {
 
   // Paste / drop image → upload to attachments and insert an embed.
   const handleFiles = async (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
-      try {
-        const { path } = await api.upload(file);
-        setContent(`${content}\n![[${path}]]\n`);
-        notify(`Inserted ${path}`);
-      } catch (e: any) {
-        notify(e.message);
+    const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return;
+    try {
+      const s = await getAppSettings();
+      const app = s?.app ?? {};
+      const attachmentFolder = app.attachmentFolderPath ?? './_attachments';
+      const useMdLinks = app.useMarkdownLinks !== false;
+      const targetDir = resolveAttachmentDir(attachmentFolder, activePath);
+
+      let newContent = content;
+      for (let i = 0; i < imgs.length; i++) {
+        const file = imgs[i];
+        const ext = file.name.split('.').pop() || 'png';
+        const isGeneric = /^(image|blob|clipboard|upload|pasted)(\.[a-z0-9]+)?$/i.test(file.name);
+        const customName = isGeneric ? generatePastedImageName(ext, i) : file.name;
+
+        const res = await api.upload(file, targetDir, customName, activePath || undefined);
+        const embedText = formatEmbedLink(res.filename, res.path, attachmentFolder, useMdLinks);
+        newContent = `${newContent}\n${embedText}\n`;
+
+        const comp = res.compressed
+          ? ` (${Math.round(((res.compressed.before - res.compressed.after) / res.compressed.before) * 100)}% compressed)`
+          : '';
+        notify(`Saved ${res.filename}${comp}`);
       }
+      setContent(newContent);
+    } catch (err: any) {
+      notify(`Upload failed: ${err?.message || err}`);
     }
   };
   const onPaste = (e: React.ClipboardEvent) => {

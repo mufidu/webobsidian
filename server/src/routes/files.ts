@@ -8,7 +8,9 @@ import { getSettings } from '../services/settings.js';
 import { qmd } from '../services/search.js';
 import { updateLinkGraphForFile } from '../services/links.js';
 import { scheduleAutoCommitOnSave } from '../services/git.js';
-import { resolveFile } from '../services/fileindex.js';
+import { promises as fs } from 'node:fs';
+import { resolveFile, indexFile } from '../services/fileindex.js';
+import { compressImage } from '../services/compress.js';
 import { onFileRenamed } from '../services/shares.js';
 import { mimeFor } from '../services/mime.js';
 import { sendFileWithRange } from '../services/httpfile.js';
@@ -88,22 +90,97 @@ filesRouter.post(
   }),
 );
 
+async function resolveTargetDir(explicitDir: string | undefined, activeNote: string | undefined): Promise<string> {
+  if (explicitDir && explicitDir !== 'attachments') {
+    return explicitDir;
+  }
+  try {
+    const s = await getSettings();
+    const root = path.resolve(s.vault.path);
+    const appRaw = await fs.readFile(path.join(root, '.obsidian', 'app.json'), 'utf8');
+    const app = JSON.parse(appRaw);
+    const folderSetting = app.attachmentFolderPath;
+    if (typeof folderSetting === 'string') {
+      if (folderSetting.startsWith('./')) {
+        const sub = folderSetting.slice(2);
+        if (activeNote && activeNote.includes('/')) {
+          const noteDir = path.posix.dirname(activeNote);
+          return path.posix.join(noteDir, sub);
+        }
+        return sub;
+      }
+      if (folderSetting === '/' || folderSetting === '') {
+        return '';
+      }
+      return folderSetting.replace(/^\/+|\/+$/g, '');
+    }
+  } catch {}
+  return explicitDir || '_attachments';
+}
+
+function formatPastedImageName(ext = '.png'): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
+  return `Pasted image ${ts}${cleanExt}`;
+}
+
 filesRouter.post(
   '/upload',
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    const dir = String(req.body?.dir ?? '');
     const file = req.file;
     if (!file) {
       res.status(400).json({ error: 'file required' });
       return;
     }
-    // Reuse an existing folder that differs only in case (e.g. an Obsidian vault's
-    // "Attachments") instead of creating a duplicate "attachments". See vault.ts.
-    const resolvedDir = dir ? await vault.resolveDirCaseInsensitive(dir) : '';
-    const rel = path.posix.join(resolvedDir, file.originalname);
+    const reqDir = typeof req.body?.dir === 'string' ? req.body.dir : '';
+    const activeNote = typeof req.body?.activeNote === 'string' ? req.body.activeNote : '';
+    const targetDir = await resolveTargetDir(reqDir, activeNote);
+    const resolvedDir = targetDir ? await vault.resolveDirCaseInsensitive(targetDir) : '';
+
+    let filename = file.originalname || 'image.png';
+    let ext = path.extname(filename);
+    if (!ext) {
+      if (file.mimetype === 'image/jpeg') ext = '.jpg';
+      else if (file.mimetype === 'image/webp') ext = '.webp';
+      else if (file.mimetype === 'image/gif') ext = '.gif';
+      else ext = '.png';
+    }
+    const isGeneric = /^(image|blob|clipboard|upload|pasted)(\.[a-z0-9]+)?$/i.test(filename);
+    if (isGeneric) {
+      filename = formatPastedImageName(ext);
+    }
+
+    let rel = path.posix.join(resolvedDir, filename);
+    let counter = 1;
+    const baseExt = path.posix.extname(filename);
+    const baseName = filename.slice(0, -baseExt.length || undefined);
+    while (await vault.exists(rel)) {
+      rel = path.posix.join(resolvedDir, `${baseName} ${counter}${baseExt}`);
+      counter++;
+    }
+
     await vault.writeFileBuffer(rel, file.buffer);
-    res.json({ ok: true, path: rel, size: file.size });
+
+    let compressResult = null;
+    if (/\.(png|jpe?g|webp)$/i.test(rel)) {
+      const abs = await vault.resolveInVault(rel);
+      compressResult = await compressImage(abs);
+    }
+
+    indexFile(rel);
+    reindex({ added: rel });
+
+    const finalSize = compressResult?.after ?? file.size;
+    res.json({
+      ok: true,
+      path: rel,
+      filename: path.posix.basename(rel),
+      size: finalSize,
+      compressed: compressResult,
+    });
   }),
 );
 

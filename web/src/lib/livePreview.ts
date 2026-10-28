@@ -1896,7 +1896,9 @@ const EMPHASIS_CLASS: Record<string, string> = {
 const hidden = Decoration.replace({});
 
 function attachmentUrl(target: string): string {
-  return `/api/files/content?path=${encodeURIComponent(target)}`;
+  let clean = target;
+  try { clean = decodeURIComponent(clean); } catch {}
+  return `/api/files/content?path=${encodeURIComponent(clean)}`;
 }
 
 function buildDecorations(view: EditorView): DecorationSet {

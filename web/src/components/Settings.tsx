@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
+import { loadPlugin } from '../lib/plugins';
 import Icon from './Icon';
 
 type Section = 'vault' | 'git' | 'api' | 'sharing' | 'plugins' | 'appearance' | 'account' | 'about';
@@ -364,6 +365,7 @@ function Shares() {
 }
 
 function Plugins() {
+  const notify = useStore((s) => s.notify);
   const [plugins, setPlugins] = useState<any[]>([]);
   const [repo, setRepo] = useState('');
   const [msg, setMsg] = useState('');
@@ -448,6 +450,7 @@ function Plugins() {
                 <span>{p.name}</span>
                 {p.version && <span className="plugin-version-tag">v{p.version}</span>}
                 {p.author && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-faint)' }}>by {p.author}</span>}
+                {p.isDesktopOnly && <span className="plugin-version-tag" style={{ color: 'var(--color-orange, #e5a50a)' }}>desktop-only</span>}
               </div>
               {p.description && <div className="desc">{p.description}</div>}
             </div>
@@ -456,6 +459,17 @@ function Plugins() {
                 checked={Boolean(p.enabled)}
                 onChange={async (enabled) => {
                   await api.setPluginEnabled(p.id, enabled);
+                  if (enabled) {
+                    try {
+                      await loadPlugin(p.id, p);
+                      notify(`Plugin "${p.name}" enabled`);
+                    } catch (err: any) {
+                      console.warn(`[plugin] failed to load ${p.id}:`, err);
+                      notify(`Plugin "${p.name}" failed to load (incompatible API)`);
+                    }
+                  } else {
+                    notify(`Plugin "${p.name}" disabled`);
+                  }
                   load();
                 }}
               />

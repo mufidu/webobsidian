@@ -47,13 +47,7 @@ function assertSafeId(id: string): string {
 }
 
 async function getEnabledPlugins(): Promise<Set<string>> {
-  const root = await getVaultRoot();
   const set = new Set<string>();
-  try {
-    const raw = await fs.readFile(path.join(root, '.obsidian', 'community-plugins.json'), 'utf8');
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) parsed.forEach((id) => set.add(String(id)));
-  } catch {}
   try {
     const s = await getSettings();
     if (Array.isArray(s.plugins?.enabled)) s.plugins.enabled.forEach((id: string) => set.add(id));
@@ -109,19 +103,6 @@ export async function savePluginData(id: string, data: unknown): Promise<void> {
 
 export async function setEnabled(id: string, enabled: boolean): Promise<void> {
   assertSafeId(id);
-  const root = await getVaultRoot();
-  const cpPath = path.join(root, '.obsidian', 'community-plugins.json');
-  try {
-    let arr: string[] = [];
-    try {
-      arr = JSON.parse(await fs.readFile(cpPath, 'utf8'));
-    } catch {}
-    const set = new Set(Array.isArray(arr) ? arr : []);
-    if (enabled) set.add(id);
-    else set.delete(id);
-    await fs.writeFile(cpPath, JSON.stringify([...set], null, 2), 'utf8');
-  } catch {}
-
   await updateSettings((d) => {
     const set = new Set(d.plugins.enabled);
     if (enabled) set.add(id);

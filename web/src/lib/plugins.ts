@@ -18,7 +18,7 @@ class Events {
   trigger(name: string, ...args: unknown[]) { (this.handlers[name] ?? []).forEach((h) => h(...args)); }
 }
 
-class Notice {
+export class Notice {
   constructor(message: string, _timeout?: number) {
     const el = document.createElement('div');
     el.className = 'toast';
@@ -32,6 +32,10 @@ class TFile {
   constructor(public path: string, public name: string) {}
   get basename() { return this.name.replace(/\.[^.]+$/, ''); }
   get extension() { return this.name.split('.').pop() ?? ''; }
+}
+
+class TFolder {
+  constructor(public path: string, public name: string) {}
 }
 
 class Vault extends Events {
@@ -60,14 +64,24 @@ class App {
   metadataCache = new Events();
   keymap = {};
   setting = {};
+  commands = {
+    addCommand: (_cmd: unknown) => {},
+    executeCommandById: (_id: string) => {},
+  };
+  fileManager = {
+    getNewFileParent: (_path: string) => ({ path: '' }),
+  };
 }
 
 abstract class Component {
-  registerEvent(_e: unknown) {}
+  register(cb: Function) { return cb; }
+  registerEvent(_e: unknown) { return _e; }
   registerInterval(id: number) { return id; }
+  registerDomEvent(_el: any, _type: any, _callback: any, _options?: any) {}
   load() {}
   unload() {}
   addChild<T>(c: T) { return c; }
+  removeChild<T>(c: T) { return c; }
 }
 
 abstract class Plugin extends Component {
@@ -75,9 +89,14 @@ abstract class Plugin extends Component {
   manifest: unknown;
   constructor(app: App, manifest: unknown) { super(); this.app = app; this.manifest = manifest; }
   addCommand(_cmd: unknown) {}
-  addRibbonIcon(_icon: string, _title: string, _cb: Function) { return document.createElement('div'); }
+  addRibbonIcon(_icon: string, _title: string, _cb?: Function) { return document.createElement('div'); }
   addStatusBarItem() { return document.createElement('div'); }
   addSettingTab(_tab: unknown) {}
+  registerView(_t: string, _f: unknown) {}
+  registerExtensions(_exts: unknown, _viewType: unknown) {}
+  registerMarkdownPostProcessor(_fn: unknown) {}
+  registerEditorExtension(_ext: unknown) {}
+  registerHoverLinkSource(_id: string, _info: unknown) {}
   async loadData() {
     try {
       const id = (this.manifest as any)?.id;
@@ -101,7 +120,6 @@ abstract class Plugin extends Component {
       }
     } catch {}
   }
-  registerView(_t: string, _f: unknown) {}
   abstract onload(): void | Promise<void>;
   onunload() {}
 }
@@ -130,24 +148,72 @@ function flattenFiles(): TFile[] {
   return out;
 }
 
+const Platform = {
+  isDesktop: false,
+  isDesktopApp: false,
+  isMobile: false,
+  isMobileApp: false,
+  isIosApp: false,
+  isAndroidApp: false,
+  isMacOS: false,
+  isWin: false,
+  isLinux: false,
+  isSafari: false,
+};
+
 const obsidianModule = {
-  App, Plugin, Component, Notice, TFile, Vault, Workspace, Events,
-  PluginSettingTab, Modal, Setting,
-  MarkdownView: class {}, ItemView: class {}, addIcon: () => {},
+  App, Plugin, Component, Notice, TFile, TFolder, Vault, Workspace, Events,
+  PluginSettingTab, Modal, Setting, Platform,
+  View: class extends Component {},
+  WorkspaceLeaf: class {},
+  MarkdownView: class extends Component {},
+  ItemView: class extends Component {},
+  Menu: class {
+    addItem(_cb: Function) { return this; }
+    addSeparator() { return this; }
+    showAtPosition(_pos: unknown) { return this; }
+    hide() {}
+  },
+  MenuItem: class {
+    setTitle(_t: string) { return this; }
+    setIcon(_i: string) { return this; }
+    onClick(_cb: Function) { return this; }
+    setDisabled(_d: boolean) { return this; }
+  },
+  addIcon: () => {},
   normalizePath: (p: string) => p.replace(/\\/g, '/'),
-  moment: () => ({ format: () => new Date().toISOString() }),
+  moment: Object.assign(() => ({ format: () => new Date().toISOString() }), { locale: () => '' }),
+  debounce: (fn: Function, _wait?: number) => fn,
+  requestUrl: async (_opt: unknown) => ({ status: 200, json: async () => ({}), text: async () => '' }),
+  parseYaml: (_y: string) => ({}),
+  stringifyYaml: (_o: unknown) => '',
 };
 
 const sharedApp = new App();
 const loaded = new Map<string, { instance: Plugin }>();
 
 /** Evaluate one plugin's main.js against the shim. */
-async function loadPlugin(id: string, manifest: any) {
+export async function loadPlugin(id: string, manifest: any) {
   if (loaded.has(id)) return;
   const code = await fetch(`/api/plugins/${id}/main.js`, { credentials: 'include' }).then((r) => r.text());
   const module = { exports: {} as any };
   const require = (name: string) => {
     if (name === 'obsidian') return obsidianModule;
+    if (name === 'path') {
+      return {
+        join: (...parts: string[]) => parts.filter(Boolean).join('/').replace(/\/+/g, '/'),
+        basename: (p: string, ext?: string) => {
+          let b = p.split('/').pop() || '';
+          if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length);
+          return b;
+        },
+        dirname: (p: string) => p.split('/').slice(0, -1).join('/') || '.',
+        extname: (p: string) => {
+          const m = p.match(/\.[^.]+$/);
+          return m ? m[0] : '';
+        },
+      };
+    }
     throw new Error(`Plugin "${id}" required unsupported module: ${name}`);
   };
   // eslint-disable-next-line no-new-func
@@ -176,7 +242,6 @@ export async function loadPlugins(): Promise<void> {
         await loadPlugin(p.id, p);
       } catch (e) {
         console.warn(`[plugin] failed to load ${p.id}:`, e);
-        new Notice(`Plugin "${p.name}" failed to load (incompatible API)`);
       }
     }
   } catch {
